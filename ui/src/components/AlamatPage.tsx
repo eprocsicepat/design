@@ -11,6 +11,7 @@ import type {
 import AppSidebar from './AppSidebar';
 
 interface AlamatPageProps {
+  portalRole?: string;
   userName: string;
   userAvatarUrl?: string;
   userRoleLabel: string;
@@ -20,8 +21,8 @@ interface AlamatPageProps {
   vendors: VendorContact[];
   procurementMembers: ProcurementMember[];
   addresses: MasterAddress[];
-  onSaveAddress: (address: MasterAddress, isNew: boolean) => void;
-  onToggleAddressStatus: (id: string) => void;
+  onSaveAddress: (address: MasterAddress, isNew: boolean) => Promise<void> | void;
+  onToggleAddressStatus: (id: string) => Promise<void> | void;
   onNavigate: (page: PageRoute) => void;
   onSignOut?: () => void;
 }
@@ -41,6 +42,7 @@ const EMPTY_FILTERS: FilterState = {
 };
 
 export default function AlamatPage({
+  portalRole,
   userName,
   userAvatarUrl,
   userRoleLabel,
@@ -156,7 +158,11 @@ export default function AlamatPage({
   };
 
   const openCreateModal = () => {
-    const nextNum = 21 + addresses.length;
+    const maxNum = addresses.reduce((max, addr) => {
+      const m = /^A(\d+)$/i.exec(addr.addressCode);
+      return m ? Math.max(max, Number(m[1])) : max;
+    }, 20 + addresses.length);
+    const nextNum = maxNum + 1;
     setEditingId(null);
     setFormCode(`A${String(nextNum).padStart(8, '0')}`);
     setFormName('');
@@ -178,7 +184,7 @@ export default function AlamatPage({
     setModalOpen(true);
   };
 
-  const handleSubmitModal = (e: FormEvent) => {
+  const handleSubmitModal = async (e: FormEvent) => {
     e.preventDefault();
     if (!formCode.trim() || !formName.trim()) return;
     const isNew = editingId === null;
@@ -191,16 +197,21 @@ export default function AlamatPage({
       city: formCity.trim(),
       status: formStatus,
     };
-    onSaveAddress(payload, isNew);
-    setModalOpen(false);
-    showToast(
-      isNew ? `${payload.addressName} ditambahkan.` : `${payload.addressName} diperbarui.`
-    );
+    try {
+      await onSaveAddress(payload, isNew);
+      setModalOpen(false);
+      showToast(
+        isNew ? `${payload.addressName} ditambahkan.` : `${payload.addressName} diperbarui.`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menyimpan data alamat.');
+    }
   };
 
   return (
     <div className="min-h-dvh bg-[#f8f9fa] flex flex-col min-[993px]:flex-row">
       <AppSidebar
+        portalRole={portalRole}
         activePage="alamat"
         userName={userName}
         userAvatarUrl={userAvatarUrl}
@@ -445,13 +456,17 @@ export default function AlamatPage({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  onToggleAddressStatus(row.id);
-                                  showToast(
-                                    `${row.addressName} ${
-                                      isInactive ? 'diaktifkan' : 'dinonaktifkan'
-                                    }.`
-                                  );
+                                onClick={async () => {
+                                  try {
+                                    await onToggleAddressStatus(row.id);
+                                    showToast(
+                                      `${row.addressName} ${
+                                        isInactive ? 'diaktifkan' : 'dinonaktifkan'
+                                      }.`
+                                    );
+                                  } catch (err) {
+                                    showToast(err instanceof Error ? err.message : 'Gagal mengubah status alamat.');
+                                  }
                                 }}
                                 className={`px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer transition-colors whitespace-nowrap ${
                                   isInactive
@@ -519,7 +534,18 @@ export default function AlamatPage({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onToggleAddressStatus(row.id)}
+                          onClick={async () => {
+                            try {
+                              await onToggleAddressStatus(row.id);
+                              showToast(
+                                `${row.addressName} ${
+                                  isInactive ? 'diaktifkan' : 'dinonaktifkan'
+                                }.`
+                              );
+                            } catch (err) {
+                              showToast(err instanceof Error ? err.message : 'Gagal mengubah status alamat.');
+                            }
+                          }}
                           className={`px-3 py-1.5 rounded font-semibold cursor-pointer ${
                             isInactive
                               ? 'bg-white border border-slate-300 text-slate-700'

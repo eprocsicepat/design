@@ -140,6 +140,9 @@ function loadEnv() {
   if (!envVars.SETUP_SECRET) envVars.SETUP_SECRET = 'local-dev-setup-secret';
   if (!envVars.TOPIC_PASSWORD_KEY) envVars.TOPIC_PASSWORD_KEY = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
   if (!envVars.LOCAL_AUTH_CHALLENGE) envVars.LOCAL_AUTH_CHALLENGE = 'true';
+  if (!envVars.LOCAL_AUCTION_EMBED && !(envVars.GOOGLE_CLIENT_ID && envVars.GOOGLE_CLIENT_SECRET)) {
+    envVars.LOCAL_AUCTION_EMBED = 'true';
+  }
   return envVars;
 }
 
@@ -229,7 +232,9 @@ function createD1Database(dbPath) {
         const stmt = sqlite.prepare(sql);
         if (stmt.columns().length > 0) {
           const results = stmt.all(...bound).map(normalizeRow);
-          return { results, success: true, meta: { duration: 0, changes: 0, last_row_id: 0 } };
+          const isDml = /^\s*(?:INSERT|UPDATE|DELETE|REPLACE)\b/i.test(sql);
+          const changes = isDml ? Number(sqlite.prepare('SELECT changes() AS c').get()?.c || 0) : 0;
+          return { results, success: true, meta: { duration: 0, changes, last_row_id: 0 } };
         }
         const info = stmt.run(...bound);
         return {

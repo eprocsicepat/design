@@ -149,7 +149,7 @@ export default function App() {
     <button type="button" className="mt-2 rounded bg-slate-900 px-4 py-2 text-white" onClick={()=>{setSessionFailed(false);setSessionAttempt(n=>n+1)}}>Coba lagi</button>
   </main> : <p role="status">Memuat portal…</p>;
   if(new URLSearchParams(location.search).get('view')==='conversation' || /^#\/(?:livechat|live-chat)\/.+/.test(location.hash))return <FeatureView page={page}/>;
-  const roleRestricted=(person.role!=='admin' && ['users','categories','custom-1','custom-2','custom-3','custom-4'].includes(page)) || (person.role==='vendor' && ['announcement','vendor','barang','alamat'].includes(page));
+  const roleRestricted=(person.role!=='admin' && ['users','categories','custom-1','custom-2','custom-3','custom-4'].includes(page)) || (person.role==='vendor' && ['announcement','vendor','barang','alamat','projects','faq','team','profile'].includes(page));
   const common={userName:person.name,userRoleLabel:person.role==='admin'?'Super Admin':person.role,portalRole:person.role,simulationRole:person.role==='admin'?'procurement' as const:person.role,
     activeVendorId:person.role==='vendor'?person.id:(vendors[0]?.id||''), activeProcurementId:person.role==='procurement'?person.id:(procurementMembers[0]?.id||''),
     vendors,procurementMembers,purchaseOrders:[],auctions:[],onNavigate:navigate,onSignOut:logout};
@@ -161,7 +161,7 @@ export default function App() {
   if(page==='reverse-auction')return <>{notice}<ReverseAuctionReal key={person.id} person={person} vendors={vendors} procurementMembers={procurementMembers} onNavigate={navigate} onSignOut={logout}/></>;
   if(page==='timeline')return <div className="flex h-dvh overflow-hidden flex-col min-[993px]:flex-row bg-[#f8f9fa]">
     <AppSidebar {...common} activePage="timeline"/>
-    <main className="flex min-w-0 min-h-0 flex-1 flex-col">{notice}<TimelineView/></main>
+    <main className="flex min-w-0 min-h-0 flex-1 flex-col">{notice}<TimelineView key={person.id}/></main>
   </div>;
   if(page==='workspace')return <>{notice}<TopikReal key={person.id} person={person} vendors={vendors} procurementMembers={procurementMembers} onNavigate={navigate} onSignOut={logout}/></>;
   return <div className="min-h-dvh bg-[#f8f9fa] flex flex-col min-[993px]:flex-row"><AppSidebar {...common} activePage={page==='workspace-full'?'workspace':page==='live-chat-full'?'live-chat':page}/><main className="stage-workspace flex-1 min-w-0">{notice}

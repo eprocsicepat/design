@@ -169,6 +169,7 @@ export default function TopikReal({ person, vendors, procurementMembers, onNavig
 
   return (
     <TopikPage
+      portalRole={person.role}
       userName={person.name}
       userRoleLabel={person.role === 'admin' ? 'Super Admin' : person.role === 'procurement' ? 'Procurement' : person.name}
       simulationRole={simulationRole}

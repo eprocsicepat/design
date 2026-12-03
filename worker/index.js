@@ -530,7 +530,7 @@ async function submitBid(db, auction, user, body, timestamp, env, file, audit2) 
       const previous = await storedBid();
       if (previous) return previous;
       const name = file.name.replace(/[\x00-\x1f/\\]/g, "_").slice(0, 150);
-      if (env.GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_SECRET || env.GOOGLE_DRIVE_FOLDER_ID) {
+      if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) {
         try {
           driveId = await uploadGoogleDriveFile(env, new Blob([file], { type: "application/pdf" }), name);
         } catch (error2) {
@@ -5081,7 +5081,8 @@ async function routeApi(request, env, executionContext) {
     if (user.role === "vendor" && context.topic_status !== "open") return error("Topik ditutup oleh Procurement.", 403);
     if (user.role === "vendor") await joinProject(env, context.project_id, user);
     else if (!isProcurement(user)) return error("Akses menulis tidak tersedia.", 403);
-    const form = await request.formData();
+    const form = await request.formData().catch(() => null);
+    if (!form) return error("Format permintaan pesan tidak valid.", 400);
     const body = String(form.get("body") || "").trim();
     const uploads = form.getAll("files").filter((file) => file && typeof file === "object" && "size" in file && file.size > 0);
     if (uploads.length && !env.FILES) return error("Upload lampiran sementara dinonaktifkan. Silakan kirim pesan teks.", 503);

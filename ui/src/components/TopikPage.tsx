@@ -40,6 +40,7 @@ export interface TopikContext {
 }
 
 interface TopikPageProps {
+  portalRole?: string;
   userName: string;
   userAvatarUrl?: string;
   userRoleLabel: string;
@@ -80,6 +81,7 @@ function listTime(ms: number | null): string {
 }
 
 export default function TopikPage({
+  portalRole,
   userName,
   userAvatarUrl,
   userRoleLabel,
@@ -105,6 +107,7 @@ export default function TopikPage({
   const [filter, setFilter] = useState<TopikFilter>('Semua');
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const [inChatMobile, setInChatMobile] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -141,6 +144,7 @@ export default function TopikPage({
 
   const handleSelect = (id: string) => {
     setCreating(false);
+    setSendError(null);
     onSelectTopic(id);
     if (window.innerWidth < 768) setInChatMobile(true);
   };
@@ -150,9 +154,12 @@ export default function TopikPage({
     const text = draft.trim();
     if (!text || sending || !canWrite) return;
     setSending(true);
+    setSendError(null);
     try {
       await onSendMessage(text);
       setDraft('');
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : 'Gagal mengirim pesan.');
     } finally {
       setSending(false);
     }
@@ -161,6 +168,7 @@ export default function TopikPage({
   return (
     <div className="h-dvh bg-[#f8f9fa] flex flex-col min-[993px]:flex-row overflow-hidden">
       <AppSidebar
+        portalRole={portalRole}
         activePage="workspace"
         userName={userName}
         userAvatarUrl={userAvatarUrl}
@@ -378,11 +386,19 @@ export default function TopikPage({
               </div>
 
               <div className="shrink-0 border-t border-[#dee2e6] bg-white px-[4%] py-3">
+                {sendError && (
+                  <p role="alert" className="m-0 mb-2 text-xs text-[#a51a32]">
+                    {sendError}
+                  </p>
+                )}
                 {canWrite ? (
                   <form onSubmit={handleSend} className="flex items-end gap-2">
                     <textarea
                       value={draft}
-                      onChange={(e) => setDraft(e.target.value)}
+                      onChange={(e) => {
+                        setDraft(e.target.value);
+                        if (sendError) setSendError(null);
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !e.shiftKey) {
                           e.preventDefault();

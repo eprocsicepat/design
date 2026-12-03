@@ -98,11 +98,29 @@ export default function AppSidebar({
     return () => window.removeEventListener('portal-unread', sync);
   }, []);
 
-  // Interactive settings preferences
-  const [readReceipts, setReadReceipts] = useState(true);
-  const [onlineVisible, setOnlineVisible] = useState(true);
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [desktopNotif, setDesktopNotif] = useState(true);
+  // Interactive settings preferences (persisted per browser)
+  const loadPref = (key: string, fallback: boolean) => {
+    try {
+      const raw = localStorage.getItem(`vdp-pref:${key}`);
+      return raw === null ? fallback : raw === '1';
+    } catch {
+      return fallback;
+    }
+  };
+  const [readReceipts, setReadReceipts] = useState(() => loadPref('readReceipts', true));
+  const [onlineVisible, setOnlineVisible] = useState(() => loadPref('onlineVisible', true));
+  const [soundEnabled, setSoundEnabled] = useState(() => loadPref('soundEnabled', true));
+  const [desktopNotif, setDesktopNotif] = useState(() => loadPref('desktopNotif', true));
+  useEffect(() => {
+    try {
+      localStorage.setItem('vdp-pref:readReceipts', readReceipts ? '1' : '0');
+      localStorage.setItem('vdp-pref:onlineVisible', onlineVisible ? '1' : '0');
+      localStorage.setItem('vdp-pref:soundEnabled', soundEnabled ? '1' : '0');
+      localStorage.setItem('vdp-pref:desktopNotif', desktopNotif ? '1' : '0');
+    } catch {
+      /* ignore storage errors */
+    }
+  }, [readReceipts, onlineVisible, soundEnabled, desktopNotif]);
 
   useEffect(() => {
     const syncRail = () => {
@@ -154,9 +172,11 @@ export default function AppSidebar({
     activePage === key ? 'bg-[#d01f3c] text-white' : 'text-[#c2c7d0] hover:bg-white/10',
   ].join(' ');
   const isVendor = portalRole === 'vendor' || (!portalRole && simulationRole === 'vendor');
-  const activeRoleKey = (portalRole === 'admin' || portalRole === 'procurement' || portalRole === 'vendor')
-    ? portalRole
-    : (simulationRole === 'vendor' ? 'vendor' : 'procurement');
+  const resolvedRole = portalRole || (userRoleLabel === 'Super Admin' ? 'admin' : simulationRole);
+  const activeRoleKey: 'admin' | 'procurement' | 'vendor' =
+    resolvedRole === 'admin' || resolvedRole === 'procurement' || resolvedRole === 'vendor'
+      ? resolvedRole
+      : (simulationRole === 'vendor' ? 'vendor' : 'procurement');
   const [switchingRole, setSwitchingRole] = useState(false);
   const handleSwitchRole = async (nextRole: 'admin' | 'procurement' | 'vendor') => {
     if (switchingRole || nextRole === activeRoleKey) return;

@@ -517,6 +517,9 @@ export default function LiveChatReal({
   return (
     <div className="relative">
       <LiveChatPage
+        portalRole={person.role}
+        userName={person.name}
+        userRoleLabel={isVendor ? person.name : person.role === 'admin' ? 'Super Admin' : 'Procurement'}
         simulationRole={simulationRole}
         activeVendorId={isVendor ? person.id : directoryVendors[0]?.id ?? ''}
         activeProcurementId={isVendor ? procurementMembers[0]?.id ?? '' : person.id}

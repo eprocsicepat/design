@@ -11,6 +11,7 @@ import type {
 import AppSidebar from './AppSidebar';
 
 interface BarangPageProps {
+  portalRole?: string;
   userName: string;
   userAvatarUrl?: string;
   userRoleLabel: string;
@@ -20,8 +21,8 @@ interface BarangPageProps {
   vendors: VendorContact[];
   procurementMembers: ProcurementMember[];
   items: MasterItem[];
-  onSaveItem: (item: MasterItem, isNew: boolean) => void;
-  onToggleItemStatus: (id: string) => void;
+  onSaveItem: (item: MasterItem, isNew: boolean) => Promise<void> | void;
+  onToggleItemStatus: (id: string) => Promise<void> | void;
   onNavigate: (page: PageRoute) => void;
   onSignOut?: () => void;
 }
@@ -41,6 +42,7 @@ const EMPTY_FILTERS: FilterState = {
 };
 
 export default function BarangPage({
+  portalRole,
   userName,
   userAvatarUrl,
   userRoleLabel,
@@ -154,7 +156,11 @@ export default function BarangPage({
   };
 
   const openCreateModal = () => {
-    const nextNum = 158 + items.length;
+    const maxNum = items.reduce((max, item) => {
+      const m = /^B(\d+)$/i.exec(item.itemCode);
+      return m ? Math.max(max, Number(m[1])) : max;
+    }, 157 + items.length);
+    const nextNum = maxNum + 1;
     setEditingId(null);
     setFormCode(`B${String(nextNum).padStart(8, '0')}`);
     setFormName('');
@@ -178,7 +184,7 @@ export default function BarangPage({
     setModalOpen(true);
   };
 
-  const handleSubmitModal = (e: FormEvent) => {
+  const handleSubmitModal = async (e: FormEvent) => {
     e.preventDefault();
     if (!formCode.trim() || !formName.trim()) return;
     const isNew = editingId === null;
@@ -192,11 +198,15 @@ export default function BarangPage({
       materialGroup: formGroup,
       price: Math.max(0, Number(formPrice) || 0),
     };
-    onSaveItem(payload, isNew);
-    setModalOpen(false);
-    showToast(
-      isNew ? `${payload.itemName} ditambahkan.` : `${payload.itemName} diperbarui.`
-    );
+    try {
+      await onSaveItem(payload, isNew);
+      setModalOpen(false);
+      showToast(
+        isNew ? `${payload.itemName} ditambahkan.` : `${payload.itemName} diperbarui.`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menyimpan data barang.');
+    }
   };
 
   const toggleSortName = () => {
@@ -208,6 +218,7 @@ export default function BarangPage({
   return (
     <div className="min-h-dvh bg-[#f8f9fa] flex flex-col min-[993px]:flex-row">
       <AppSidebar
+        portalRole={portalRole}
         activePage="barang"
         userName={userName}
         userAvatarUrl={userAvatarUrl}
@@ -457,13 +468,17 @@ export default function BarangPage({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  onToggleItemStatus(row.id);
-                                  showToast(
-                                    `${row.itemName} ${
-                                      isInactive ? 'diaktifkan' : 'dinonaktifkan'
-                                    }.`
-                                  );
+                                onClick={async () => {
+                                  try {
+                                    await onToggleItemStatus(row.id);
+                                    showToast(
+                                      `${row.itemName} ${
+                                        isInactive ? 'diaktifkan' : 'dinonaktifkan'
+                                      }.`
+                                    );
+                                  } catch (err) {
+                                    showToast(err instanceof Error ? err.message : 'Gagal mengubah status barang.');
+                                  }
                                 }}
                                 className={`px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer transition-colors whitespace-nowrap ${
                                   isInactive
@@ -537,7 +552,18 @@ export default function BarangPage({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onToggleItemStatus(row.id)}
+                          onClick={async () => {
+                            try {
+                              await onToggleItemStatus(row.id);
+                              showToast(
+                                `${row.itemName} ${
+                                  isInactive ? 'diaktifkan' : 'dinonaktifkan'
+                                }.`
+                              );
+                            } catch (err) {
+                              showToast(err instanceof Error ? err.message : 'Gagal mengubah status barang.');
+                            }
+                          }}
                           className={`px-3 py-1.5 rounded font-semibold cursor-pointer ${
                             isInactive
                               ? 'bg-white border border-slate-300 text-slate-700'

@@ -543,8 +543,10 @@ export default function ReverseAuctionReal({
     if (created.status === 'Live') {
       await apiJson(`/api/auctions/${result.id}/status`, { status: 'live' });
     }
+    const createdDetail = await apiJson<{ auction?: { reference?: string } }>(`/api/auctions/${result.id}`).catch(() => null);
     revisionRef.current = null;
     await refreshRef.current();
+    return createdDetail?.auction?.reference;
   };
 
   const handleEditAuction = async (updated: ReverseAuction, reason: string) => {
@@ -640,6 +642,7 @@ export default function ReverseAuctionReal({
   return (
     <>
       <ReverseAuctionPage
+        portalRole={person.role}
         userName={person.name}
         userRoleLabel={isVendor ? company : person.role === 'admin' ? 'Super Admin' : 'Procurement'}
         simulationRole={simulationRole}

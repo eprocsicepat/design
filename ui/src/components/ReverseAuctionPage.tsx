@@ -20,6 +20,7 @@ import AppSidebar from './AppSidebar';
 interface ReverseAuctionPageProps {
   summaryPdfUrl?: string;
   onDownloadDraft?: (auction: ReverseAuction) => Promise<void>;
+  portalRole?: string;
   userName: string;
   userAvatarUrl?: string;
   userRoleLabel: string;
@@ -36,7 +37,7 @@ interface ReverseAuctionPageProps {
   detailReference?: string;
   onSelectedAuctionChange?: (auctionId: string | null) => void;
   onUpdateAuctions: (updater: (prev: ReverseAuction[]) => ReverseAuction[]) => void;
-  onCreateAuction?: (auction: ReverseAuction) => Promise<void>;
+  onCreateAuction?: (auction: ReverseAuction) => Promise<string | void>;
   onEditAuction?: (updated: ReverseAuction, reason: string) => Promise<void>;
   onChangeAuctionStatus?: (
     auction: ReverseAuction,
@@ -305,6 +306,7 @@ function buildSummaryHtml(auction: ReverseAuction, userName: string): string {
 }
 
 export default function ReverseAuctionPage({
+  portalRole,
   userName,
   userAvatarUrl,
   userRoleLabel,
@@ -772,10 +774,10 @@ export default function ReverseAuctionPage({
     setNewCurrency(a.createOptions?.currency ?? 'IDR');
     const dl = a.createOptions?.deadline;
     if (dl) {
-      const d = new Date(dl);
+      const d = new Date(dl + 7 * 3600 * 1000);
       const pad = (n: number) => String(n).padStart(2, '0');
-      setNewDate(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
-      setNewTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`);
+      setNewDate(`${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`);
+      setNewTime(`${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`);
     } else {
       setNewDate('');
       setNewTime('');
@@ -924,7 +926,7 @@ export default function ReverseAuctionPage({
       showToast('Isi tanggal dan jam batas penawaran.');
       return;
     }
-    const deadlineMs = new Date(`${newDate}T${newTime}:00`).getTime();
+    const deadlineMs = new Date(`${newDate}T${newTime}:00+07:00`).getTime();
     const originalDeadline = isEdit ? selectedAuction!.createOptions?.deadline : undefined;
     if (!Number.isFinite(deadlineMs) || (deadlineMs <= Date.now() && deadlineMs !== originalDeadline)) {
       showToast('Batas penawaran harus di masa depan.');
@@ -966,7 +968,7 @@ export default function ReverseAuctionPage({
       showToast('Spesifikasi melebihi batas 4000 karakter. Kurangi barang atau catatan.');
       return;
     }
-    const deadlineLabel = `Batas: ${new Date(deadlineMs).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} WIB`;
+    const deadlineLabel = `Batas: ${new Date(deadlineMs).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} WIB`;
     const ruleLabel =
       newCloseMethod === 'auto'
         ? `Perpanjangan otomatis ${extSeconds} detik bila penawaran masuk ${extWindow} detik terakhir (maks. ${extLimit}x)`
@@ -1048,9 +1050,13 @@ export default function ReverseAuctionPage({
       },
     };
 
+    let targetId = id;
     if (onCreateAuction) {
       try {
-        await onCreateAuction(created);
+        const createdRef = await onCreateAuction(created);
+        if (typeof createdRef === 'string' && createdRef) {
+          targetId = createdRef;
+        }
       } catch (err) {
         showToast((err as Error).message);
         return;
@@ -1058,7 +1064,7 @@ export default function ReverseAuctionPage({
     } else {
       onUpdateAuctions((prev) => [created, ...prev]);
     }
-    setSelectedId(id);
+    setSelectedId(targetId);
     setCreateMode(false);
     resetAuctionForm();
     showToast('Sesi Submit Penawaran berhasil dibuat.');
@@ -1315,6 +1321,7 @@ export default function ReverseAuctionPage({
     if (!text) return;
 
     const nowClock = new Date().toLocaleTimeString('id-ID', {
+      timeZone: 'Asia/Jakarta',
       hour: '2-digit',
       minute: '2-digit',
     });
@@ -1341,13 +1348,6 @@ export default function ReverseAuctionPage({
             time: timeStr,
           };
 
-    setDiscussionDraft('');
-    requestAnimationFrame(() => {
-      if (discussionTextareaRef.current) {
-        discussionTextareaRef.current.style.height = 'auto';
-      }
-    });
-
     if (onSendAuctionDiscussion) {
       try {
         await onSendAuctionDiscussion(selectedAuction, newMsg);
@@ -1367,6 +1367,13 @@ export default function ReverseAuctionPage({
         )
       );
     }
+
+    setDiscussionDraft('');
+    requestAnimationFrame(() => {
+      if (discussionTextareaRef.current) {
+        discussionTextareaRef.current.style.height = 'auto';
+      }
+    });
   };
 
   const handleDiscussionKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
@@ -1379,6 +1386,7 @@ export default function ReverseAuctionPage({
   return (
     <div className="h-dvh bg-slate-100 text-slate-800 flex flex-col min-[993px]:flex-row overflow-hidden">
       <AppSidebar
+        portalRole={portalRole}
         activePage="reverse-auction"
         userName={userName}
         userAvatarUrl={userAvatarUrl}

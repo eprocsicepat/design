@@ -18,6 +18,9 @@ import type {
 import AppSidebar from './AppSidebar';
 
 interface LiveChatPageProps {
+  portalRole?: string;
+  userName?: string;
+  userRoleLabel?: string;
   simulationRole: SimulationRole;
   activeVendorId: string;
   activeProcurementId: string;
@@ -86,6 +89,9 @@ function picMailto(m: ProcurementMember): string {
 }
 
 export default function LiveChatPage({
+  portalRole,
+  userName,
+  userRoleLabel,
   simulationRole,
   activeVendorId,
   activeProcurementId,
@@ -135,11 +141,11 @@ export default function LiveChatPage({
     [procurementMembers, activeProcurementId]
   );
 
-  const currentUserName = (simulationRole==='vendor' ? activeVendor?.name : activeProcurement?.name) || (simulationRole==='vendor'?'Vendor':'Procurement');
+  const currentUserName = userName || (simulationRole==='vendor' ? activeVendor?.name : activeProcurement?.name) || (simulationRole==='vendor'?'Vendor':'Procurement');
   const currentUserAvatar =
     simulationRole === 'vendor' ? activeVendor?.avatarUrl : activeProcurement?.avatarUrl;
   const currentUserRoleLabel =
-    simulationRole === 'vendor' ? activeVendor?.company || 'Vendor' : activeProcurement?.title || 'Procurement';
+    userRoleLabel || (simulationRole === 'vendor' ? activeVendor?.company || 'Vendor' : activeProcurement?.title || 'Procurement');
 
   useEffect(() => {
     const handleResize = () => {
@@ -392,7 +398,11 @@ export default function LiveChatPage({
     }
   };
 
+  const actorKey = `${simulationRole}:${activeVendorId}:${activeProcurementId}`;
+  const prevActorKeyRef = useRef(actorKey);
   useEffect(() => {
+    if (prevActorKeyRef.current === actorKey) return;
+    prevActorKeyRef.current = actorKey;
     setSelectedTargetId(null);
     setInChatMobile(false);
     setInfoOpen(false);
@@ -400,7 +410,13 @@ export default function LiveChatPage({
     setShowEmojiPicker(false);
     setMessageSearchOpen(false);
     setMessageSearchQuery('');
-  }, [simulationRole, activeVendorId, activeProcurementId]);
+  }, [actorKey]);
+
+  useEffect(() => {
+    if (initialTargetId && simulationRole !== 'vendor') {
+      setSelectedTargetId(initialTargetId);
+    }
+  }, [initialTargetId, simulationRole]);
 
   const handleSend = (e?: FormEvent) => {
     if (e) e.preventDefault();
@@ -435,6 +451,7 @@ export default function LiveChatPage({
   return (
     <div className="h-dvh bg-[#f8f9fa] flex flex-col min-[993px]:flex-row overflow-hidden">
       <AppSidebar
+        portalRole={portalRole}
         activePage="live-chat"
         userName={currentUserName}
         userAvatarUrl={currentUserAvatar}

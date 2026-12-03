@@ -19,6 +19,7 @@ import type {
 import AppSidebar from './AppSidebar';
 
 interface VendorPageProps {
+  portalRole?: string;
   userName: string;
   userAvatarUrl?: string;
   userRoleLabel: string;
@@ -29,8 +30,8 @@ interface VendorPageProps {
   procurementMembers: ProcurementMember[];
   directoryEntries: VendorDirectoryEntry[];
   vendorLogs: Record<string, VendorLogEntry[]>;
-  onUpdateDirectoryEntry: (id: string, patch: Partial<VendorDirectoryEntry>, logAction?: string) => void;
-  onAddDirectoryEntry: (entry: VendorDirectoryEntry) => void;
+  onUpdateDirectoryEntry: (id: string, patch: Partial<VendorDirectoryEntry>, logAction?: string) => Promise<void> | void;
+  onAddDirectoryEntry: (entry: VendorDirectoryEntry) => Promise<void> | void;
   onOpenLiveChatWithVendor: (vendorId: string) => void;
   onNavigate: (page: PageRoute) => void;
   onSignOut?: () => void;
@@ -83,6 +84,7 @@ function vendorStatusStyle(status: VendorLifecycleStatus): string {
 }
 
 export default function VendorPage({
+  portalRole,
   userName,
   userAvatarUrl,
   userRoleLabel,
@@ -193,40 +195,52 @@ export default function VendorPage({
     setEditVendorStatus(entry.vendorStatus);
   };
 
-  const handleSaveDetail = (e: FormEvent) => {
+  const handleSaveDetail = async (e: FormEvent) => {
     e.preventDefault();
     if (!detailEntry) return;
-    onUpdateDirectoryEntry(
-      detailEntry.id,
-      {
-        adminStatus: editAdminStatus,
-        vendorStatus: editVendorStatus,
-      },
-      `Status diperbarui: ${editAdminStatus} · ${editVendorStatus}`
-    );
-    showToast(`Data ${detailEntry.companyName} diperbarui.`);
-    setDetailEntry(null);
+    try {
+      await onUpdateDirectoryEntry(
+        detailEntry.id,
+        {
+          adminStatus: editAdminStatus,
+          vendorStatus: editVendorStatus,
+        },
+        `Status diperbarui: ${editAdminStatus} · ${editVendorStatus}`
+      );
+      showToast(`Data ${detailEntry.companyName} diperbarui.`);
+      setDetailEntry(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal memperbarui vendor.');
+    }
   };
 
-  const handleToggleActive = (entry: VendorDirectoryEntry) => {
+  const handleToggleActive = async (entry: VendorDirectoryEntry) => {
     const isCurrentlyInactive = entry.vendorStatus === 'Tidak Aktif';
     const nextStatus: VendorLifecycleStatus = isCurrentlyInactive ? 'Active' : 'Tidak Aktif';
-    onUpdateDirectoryEntry(
-      entry.id,
-      { vendorStatus: nextStatus },
-      isCurrentlyInactive ? 'Vendor diaktifkan kembali' : 'Vendor dinonaktifkan'
-    );
-    showToast(
-      `${entry.companyName} ${isCurrentlyInactive ? 'diaktifkan' : 'dinonaktifkan'}.`
-    );
+    try {
+      await onUpdateDirectoryEntry(
+        entry.id,
+        { vendorStatus: nextStatus },
+        isCurrentlyInactive ? 'Vendor diaktifkan kembali' : 'Vendor dinonaktifkan'
+      );
+      showToast(
+        `${entry.companyName} ${isCurrentlyInactive ? 'diaktifkan' : 'dinonaktifkan'}.`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal mengubah status vendor.');
+    }
   };
 
-  const handleCreateVendor = (e: FormEvent) => {
+  const handleCreateVendor = async (e: FormEvent) => {
     e.preventDefault();
     if (!newCompany.trim() || !newPic.trim() || !newEmail.trim()) return;
     const loc =
       CITY_PROVINCE_POOL.find((c) => c.city === newCity) ?? CITY_PROVINCE_POOL[0];
-    const nextNum = directoryEntries.length + 1;
+    const maxNum = directoryEntries.reduce((max, entry) => {
+      const m = /(\d+)$/.exec(entry.vendorCode);
+      return m ? Math.max(max, Number(m[1])) : max;
+    }, directoryEntries.length);
+    const nextNum = maxNum + 1;
     const created: VendorDirectoryEntry = {
       id: `dir-custom-${Date.now()}`,
       vendorCode: `VND-${String(nextNum).padStart(4, '0')}`,
@@ -242,14 +256,18 @@ export default function VendorPage({
       categories: [newCategory],
       contactName: newPic.trim(),
     };
-    onAddDirectoryEntry(created);
-    setAddModalOpen(false);
-    setNewCompany('');
-    setNewPic('');
-    setNewEmail('');
-    setNewPhone('+62 812-');
-    setCurrentPage(1);
-    showToast(`${created.companyName} ditambahkan ke daftar vendor.`);
+    try {
+      await onAddDirectoryEntry(created);
+      setAddModalOpen(false);
+      setNewCompany('');
+      setNewPic('');
+      setNewEmail('');
+      setNewPhone('+62 812-');
+      setCurrentPage(1);
+      showToast(`${created.companyName} ditambahkan ke daftar vendor.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menambahkan vendor.');
+    }
   };
 
   const toggleNewEntity = (ent: VendorEntity) => {
@@ -264,6 +282,7 @@ export default function VendorPage({
   return (
     <div className="min-h-dvh bg-[#f8f9fa] flex flex-col min-[993px]:flex-row">
       <AppSidebar
+        portalRole={portalRole}
         activePage="vendor"
         userName={userName}
         userAvatarUrl={userAvatarUrl}

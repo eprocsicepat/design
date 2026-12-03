@@ -1,0 +1,468 @@
+import TopicCreateForm from './TopicCreateForm';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import type { PageRoute, ProcurementMember, SimulationRole, VendorContact } from '../types/chat';
+import AppSidebar from './AppSidebar';
+
+export interface TopikTopic {
+  id: string;
+  title: string;
+  description: string;
+  status: string;
+  projectId: string;
+  projectName: string;
+  projectCategory: string;
+  projectStatus: string;
+  messageCount: number;
+  lastActivity: number | null;
+  lastMessage: string | null;
+  unreadCount: number;
+  canRead: boolean;
+  isPrivate: boolean;
+  isPinned: boolean;
+}
+
+export interface TopikMessage {
+  id: string;
+  body: string;
+  createdAt: number;
+  senderLabel: string;
+  senderRole: 'vendor' | 'procurement';
+  isMine: boolean;
+  senderCompany?: string | null;
+}
+
+export interface TopikContext {
+  topicTitle: string;
+  topicStatus: string;
+  projectId: string;
+  projectName: string;
+  projectStatus: string;
+}
+
+interface TopikPageProps {
+  userName: string;
+  userAvatarUrl?: string;
+  userRoleLabel: string;
+  simulationRole: SimulationRole;
+  activeVendorId: string;
+  activeProcurementId: string;
+  vendors: VendorContact[];
+  procurementMembers: ProcurementMember[];
+  topics: TopikTopic[];
+  totalUnread: number;
+  onTopicCreated: (topic: TopikTopic) => void;
+  selectedTopicId: string | null;
+  onSelectTopic: (id: string | null) => void;
+  messages: TopikMessage[];
+  context: TopikContext | null;
+  loadingMessages: boolean;
+  onSendMessage: (text: string) => Promise<void>;
+  onNavigate: (page: PageRoute) => void;
+  onSignOut?: () => void;
+}
+
+type TopikFilter = 'Semua' | 'Open' | 'Closed';
+
+function clockWIB(ms: number): string {
+  return new Date(ms + 7 * 3600 * 1000).toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'UTC',
+  });
+}
+
+function listTime(ms: number | null): string {
+  if (!ms) return '';
+  const d = new Date(ms + 7 * 3600 * 1000);
+  const now = new Date(Date.now() + 7 * 3600 * 1000);
+  if (d.toISOString().slice(0, 10) === now.toISOString().slice(0, 10)) return clockWIB(ms);
+  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', timeZone: 'UTC' });
+}
+
+export default function TopikPage({
+  userName,
+  userAvatarUrl,
+  userRoleLabel,
+  simulationRole,
+  activeVendorId,
+  activeProcurementId,
+  vendors,
+  procurementMembers,
+  topics,
+  totalUnread,
+  selectedTopicId,
+  onSelectTopic,
+  onTopicCreated,
+  messages,
+  context,
+  loadingMessages,
+  onSendMessage,
+  onNavigate,
+  onSignOut,
+}: TopikPageProps) {
+  const [creating,setCreating] = useState(false);
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<TopikFilter>('Semua');
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [inChatMobile, setInChatMobile] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const selectedTopic = useMemo(
+    () => topics.find((t) => t.id === selectedTopicId) ?? null,
+    [topics, selectedTopicId]
+  );
+
+  const filteredTopics = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return topics.filter((t) => {
+      if (filter === 'Open' && t.status !== 'open') return false;
+      if (filter === 'Closed' && t.status === 'open') return false;
+      if (q && !t.title.toLowerCase().includes(q) && !t.projectName.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [topics, search, filter]);
+
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [messages, selectedTopicId]);
+
+  // Tutup panel info saat berpindah topik.
+  useEffect(() => {
+    setInfoOpen(false);
+  }, [selectedTopicId]);
+
+  const canWrite =
+    !!selectedTopic &&
+    selectedTopic.canRead &&
+    selectedTopic.projectStatus === 'open' &&
+    (simulationRole === 'procurement' || selectedTopic.status === 'open');
+
+  const handleSelect = (id: string) => {
+    setCreating(false);
+    onSelectTopic(id);
+    if (window.innerWidth < 768) setInChatMobile(true);
+  };
+
+  const handleSend = async (e: FormEvent) => {
+    e.preventDefault();
+    const text = draft.trim();
+    if (!text || sending || !canWrite) return;
+    setSending(true);
+    try {
+      await onSendMessage(text);
+      setDraft('');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="h-dvh bg-[#f8f9fa] flex flex-col min-[993px]:flex-row overflow-hidden">
+      <AppSidebar
+        activePage="workspace"
+        userName={userName}
+        userAvatarUrl={userAvatarUrl}
+        userRoleLabel={userRoleLabel}
+        simulationRole={simulationRole}
+        activeVendorId={activeVendorId}
+        activeProcurementId={activeProcurementId}
+        vendors={vendors}
+        procurementMembers={procurementMembers}
+        onNavigate={onNavigate}
+        onSignOut={onSignOut}
+      />
+
+      <div className="flex-1 flex overflow-hidden min-w-0 min-h-0">
+        {/* Daftar topik (kiri) */}
+        <section
+          className={`${
+            inChatMobile ? 'hidden md:flex' : 'flex'
+          } w-full md:w-80 lg:w-96 bg-white border-r border-[#dee2e6] flex-col shrink-0 min-h-0 overflow-hidden`}
+        >
+          <div className="p-3 border-b border-[#dee2e6] space-y-2.5 shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[0.95rem] font-bold text-[#212529] m-0">Topik Diskusi</h2>
+              {totalUnread > 0 && (
+                <span className="text-[0.7rem] font-semibold bg-[#d01f3c] text-white rounded-full px-2 py-0.5">
+                  {totalUnread} baru
+                </span>
+              )}
+              {simulationRole !== 'vendor' && (
+                <div className="ml-auto flex items-center gap-1">
+                <button type="button" onClick={()=>{setCreating(true);setInChatMobile(true)}} aria-label="Buat topik baru" title="Buat topik baru" className="inline-flex items-center justify-center rounded p-1.5 text-slate-600 hover:bg-slate-100"><i aria-hidden="true" className="bi bi-plus-lg"/></button>
+                <details className="relative" onKeyDown={event => {
+                  if (event.key === 'Escape') {
+                    event.currentTarget.open = false;
+                    event.currentTarget.querySelector('summary')?.focus();
+                  }
+                }} onBlur={event => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+                }}>
+                  <summary aria-label="Opsi topik" title="Opsi topik" className="list-none cursor-pointer rounded p-1.5 text-slate-500 hover:bg-slate-100"><i aria-hidden="true" className="bi bi-three-dots-vertical"/></summary>
+                  <a href="#/workspace-full" className="absolute right-0 z-10 block whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-sm">Semua fitur topik</a>
+                </details>
+                </div>
+              )}
+            </div>
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari topik atau project..."
+              aria-label="Cari topik"
+              className="w-full bg-[#f8f9fa] border border-[#dee2e6] rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#d01f3c]"
+            />
+            <div className="flex gap-1.5 text-[0.72rem] font-semibold">
+              {(['Semua', 'Open', 'Closed'] as TopikFilter[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilter(key)}
+                  className={`flex-1 py-1 px-2 rounded border-0 cursor-pointer transition ${
+                    filter === key ? 'bg-[#212529] text-white' : 'bg-[#f1f3f5] text-[#495057] hover:bg-[#e9ecef]'
+                  }`}
+                >
+                  {key}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto divide-y divide-[#f1f3f5] min-h-0">
+            {filteredTopics.length === 0 ? (
+              <div className="p-6 text-center text-xs text-[#6c757d]">Tidak ada topik ditemukan.</div>
+            ) : (
+              filteredTopics.map((t) => {
+                const isSelected = t.id === selectedTopicId;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => {if(t.isPrivate && !t.canRead){location.hash='/chat/'+encodeURIComponent(t.projectId)+'/'+encodeURIComponent(t.id);return;}handleSelect(t.id);}}
+                    className={`w-full text-left p-3.5 cursor-pointer transition border-y-0 border-r-0 border-l-4 space-y-1 block ${
+                      isSelected
+                        ? 'bg-red-50/70 border-[#d01f3c]'
+                        : 'bg-white hover:bg-[#f8f9fa] border-transparent'
+                    }`}
+                  >
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        {t.isPinned && <i className="bi bi-pin-angle-fill text-[#d01f3c] text-[0.7rem] shrink-0" />}
+                        <span className="text-[0.82rem] font-bold text-[#212529] truncate">{t.title}</span>
+                      </span>
+                      <span className="text-[0.68rem] text-[#6c757d] shrink-0 tabular-nums">{listTime(t.lastActivity)}</span>
+                    </span>
+                    <span className="block text-[0.72rem] text-[#6c757d] truncate">
+                      {t.projectName}
+                    </span>
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="text-[0.72rem] text-[#495057] truncate">
+                        {t.canRead ? t.lastMessage || `${t.messageCount} pesan` : 'Topik privat / terkunci'}
+                      </span>
+                      {t.unreadCount > 0 && (
+                        <span className="shrink-0 min-w-[18px] h-[18px] px-1 rounded-full bg-[#d01f3c] text-white text-[0.65rem] font-bold inline-flex items-center justify-center">
+                          {t.unreadCount}
+                        </span>
+                      )}
+                    </span>
+                    <span className="flex items-center gap-1.5 pt-0.5">
+                      <span
+                        className={`text-[0.62rem] font-semibold px-1.5 py-0.5 rounded ${
+                          t.status === 'open' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {t.status === 'open' ? 'Open' : 'Closed'}
+                      </span>
+                      {t.isPrivate && (
+                        <span className="text-[0.62rem] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">
+                          Privat
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </section>
+
+        {/* Chat topik (kanan) */}
+        <main
+          className={`${
+            inChatMobile ? 'flex' : 'hidden md:flex'
+          } relative flex-1 flex-col overflow-hidden bg-[#f8f9fa] min-w-0 min-h-0`}
+        >
+          {creating ? <TopicCreateForm onCancel={()=>{setCreating(false);setInChatMobile(Boolean(selectedTopic))}} onCreated={topic=>{setCreating(false);setSearch('');setFilter('Semua');setDraft('');onTopicCreated(topic);setInChatMobile(true)}}/> : !selectedTopic ? (
+            <div className="flex-1 bg-[#f8f9fa] flex flex-col items-center justify-center p-8 text-center">
+              <div className="w-16 h-16 rounded-full bg-[#e9ecef] text-[#6c757d] flex items-center justify-center mb-4">
+                <i className="bi bi-chat-square-text text-2xl" />
+              </div>
+              <p className="text-[1.125rem] font-semibold text-[#212529] m-0 mb-1">Topik Diskusi SiCepat</p>
+              <p className="text-[0.9rem] text-[#6c757d] m-0 max-w-sm">
+                Pilih satu topik di sebelah kiri untuk membaca percakapan dan mengirim pesan.
+              </p>
+            </div>
+          ) : (
+            <>
+              <header data-active-topic={selectedTopicId || undefined} className="px-4 py-[0.6rem] bg-white border-b border-[#dee2e6] flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInChatMobile(false);
+                    onSelectTopic(null);
+                  }}
+                  aria-label="Kembali ke daftar topik"
+                  className="md:hidden text-[#495057] bg-transparent border-0 cursor-pointer text-base"
+                >
+                  <i className="bi bi-arrow-left" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInfoOpen(true)}
+                  aria-label="Buka info topik"
+                  className="min-w-0 flex-1 cursor-pointer bg-transparent border-0 p-0 text-left"
+                >
+                  <span className="block text-[0.9rem] font-bold text-[#212529] truncate">{selectedTopic.title}</span>
+                  <span className="block text-[0.72rem] text-[#6c757d] truncate">
+                    {selectedTopic.projectName} · {selectedTopic.status === 'open' ? 'Open' : 'Closed'}
+                    {selectedTopic.isPrivate ? ' · Privat' : ''}
+                  </span>
+                </button>
+                <button type="button" onClick={() => setInfoOpen((prev) => !prev)}
+                  aria-label="Info topik"
+                  className="shrink-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                  Informasi Lengkap
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectTopic(null)}
+                  aria-label="Tutup percakapan"
+                  className="hidden md:inline-flex text-[#6c757d] hover:text-[#212529] bg-transparent border-0 cursor-pointer text-base"
+                >
+                  <i className="bi bi-x-lg" />
+                </button>
+              </header>
+
+              <div ref={scrollRef} className="flex-1 overflow-y-auto px-[4%] py-4 min-h-0 space-y-3">
+                {loadingMessages ? (
+                  <p className="text-center text-xs text-[#6c757d] py-8 m-0">Memuat percakapan...</p>
+                ) : messages.length === 0 ? (
+                  <p className="text-center text-xs text-[#6c757d] py-8 m-0">Belum ada pesan pada topik ini.</p>
+                ) : (
+                  messages.map((m) => {
+                    const isProc = m.senderRole === 'procurement';
+                    return (
+                      <div key={m.id} className={`flex ${isProc ? 'justify-end' : 'justify-start'}`}>
+                        <div
+                          className={`max-w-[78%] rounded-2xl px-3.5 py-2 text-[0.85rem] leading-relaxed shadow-xs ${
+                            isProc
+                              ? 'bg-[#d01f3c] text-white rounded-br-sm'
+                              : 'bg-white text-[#212529] border border-[#e9ecef] rounded-bl-sm'
+                          }`}
+                        >
+                          <p className={`m-0 mb-0.5 text-[0.7rem] font-bold ${isProc ? 'text-white/80' : 'text-[#495057]'}`}>
+                            {m.senderLabel}
+                            {m.senderCompany ? ` · ${m.senderCompany}` : ''}
+                          </p>
+                          <p className="m-0 whitespace-pre-wrap break-words">{m.body}</p>
+                          <p className={`m-0 mt-1 text-[0.62rem] text-right tabular-nums ${isProc ? 'text-white/70' : 'text-[#6c757d]'}`}>
+                            {clockWIB(m.createdAt)} WIB
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="shrink-0 border-t border-[#dee2e6] bg-white px-[4%] py-3">
+                {canWrite ? (
+                  <form onSubmit={handleSend} className="flex items-end gap-2">
+                    <textarea
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          handleSend(e);
+                        }
+                      }}
+                      rows={1}
+                      placeholder="Tulis pesan... (Enter untuk kirim)"
+                      aria-label="Tulis pesan topik"
+                      className="flex-1 min-w-0 bg-[#f8f9fa] border border-[#dee2e6] rounded-xl px-3.5 py-2 text-[0.85rem] resize-none focus:outline-none focus:border-[#d01f3c] max-h-32"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!draft.trim() || sending}
+                      aria-label="Kirim pesan"
+                      className="bg-[#d01f3c] hover:bg-[#bb1a35] disabled:opacity-45 disabled:cursor-not-allowed text-white w-10 h-10 rounded-full border-0 cursor-pointer inline-flex items-center justify-center shrink-0"
+                    >
+                      <i className="bi bi-send-fill" />
+                    </button>
+                  </form>
+                ) : (
+                  <p className="m-0 text-center text-xs text-[#6c757d]">
+                    {selectedTopic.projectStatus !== 'open'
+                      ? 'Project ditutup — tidak dapat mengirim pesan.'
+                      : selectedTopic.status !== 'open'
+                        ? 'Topik ditutup oleh Procurement.'
+                        : 'Anda tidak memiliki akses menulis ke topik ini.'}
+                  </p>
+                )}
+              </div>
+
+              {/* Info topik slide-over (seperti Info kontak Live Chat) */}
+              {infoOpen && (
+                <div
+                  onClick={() => setInfoOpen(false)}
+                  className="absolute inset-0 bg-black/25 z-10"
+                  aria-hidden="true"
+                />
+              )}
+              <div
+                aria-label="Info topik"
+                aria-hidden={!infoOpen}
+                className={`absolute top-0 bottom-0 right-0 w-[400px] max-w-full bg-[#343a40] text-[#c2c7d0] border-l border-white/10 transition-transform duration-200 ease-in-out flex flex-col z-20 ${
+                  infoOpen ? 'translate-x-0 shadow-[-4px_0_20px_rgba(0,0,0,0.25)]' : 'translate-x-full pointer-events-none'
+                }`}
+              >
+                <div className="flex items-center gap-3 px-4 py-3 border-b border-white/10 font-semibold text-white shrink-0">
+                  <button
+                    type="button"
+                    aria-label="Tutup info topik"
+                    onClick={() => setInfoOpen(false)}
+                    className="bg-transparent border-0 text-[#c2c7d0] hover:text-white text-[1.1rem] p-[0.4rem] cursor-pointer rounded-full hover:bg-white/10"
+                  >
+                    <i className="bi bi-x-lg" />
+                  </button>
+                  <span>Info topik</span>
+                </div>
+                <div className="flex-1 overflow-y-auto px-4 pb-6">
+                  <div className="w-[120px] h-[120px] rounded-full mt-6 mb-3 mx-auto flex items-center justify-center bg-[#d01f3c] text-white">
+                    <i className="bi bi-chat-square-text text-[3rem]" />
+                  </div>
+                  <p className="text-center m-0 px-2 text-[1.15rem] font-semibold text-white [overflow-wrap:anywhere]">
+                    {selectedTopic.title}
+                  </p>
+                  <p className="text-center mt-[0.1rem] mb-0 px-4 text-[#8b929a] text-[0.9rem]">
+                    {selectedTopic.projectName} · {selectedTopic.status === 'open' ? 'Open' : 'Closed'}
+                    {selectedTopic.isPrivate ? ' · Privat' : ''}
+                  </p>
+                  <div className="mt-6 border-t border-white/10 pt-4">
+                    <h3 className="m-0 mb-2 text-[0.8rem] font-semibold uppercase tracking-wide text-[#8b929a]">Keterangan topik</h3>
+                    <p className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-[0.9rem] leading-relaxed text-[#e9ecef]">
+                      {selectedTopic.description.trim() ? selectedTopic.description : 'Belum ada keterangan untuk topik ini.'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
